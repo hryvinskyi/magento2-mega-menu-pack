@@ -1,0 +1,27 @@
+{
+    "name": "hryvinskyi/magento2-mega-menu-pack",
+    "version": "1.0.0",
+    "description": "A storefront mega menu for Magento 2 that takes the place of the theme's top menu: menus built from the catalogue, published and placed, left empty of categories nobody can buy from, with the admin pages to manage them and the settings.",
+    "type": "metapackage",
+    "require": {
+        "magento/framework": "*",
+        "hryvinskyi/magento2-expression-tree": "1.0.*",
+        "hryvinskyi/magento2-category-availability": "1.0.*",
+        "hryvinskyi/magento2-mega-menu-api": "1.0.*",
+        "hryvinskyi/magento2-mega-menu": "1.0.*",
+        "hryvinskyi/magento2-mega-menu-frontend": "1.0.*",
+        "hryvinskyi/magento2-mega-menu-admin-ui": "1.0.*"
+    },
+    "suggest": {
+        "hryvinskyi/magento2-mega-menu-hyva": "For shops on a Hyvä theme: the Hyvä theme family, an Alpine.js adapter and the menu's place in the Hyvä header. It has not been run on a Hyvä storefront yet; its README lists what is unverified"
+    },
+    "authors": [
+        {
+            "name": "Volodymyr Hryvinskyi",
+            "email": "volodymyr@hryvinskyi.com"
+        }
+    ],
+    "license": [
+        "MIT"
+    ]
+}
