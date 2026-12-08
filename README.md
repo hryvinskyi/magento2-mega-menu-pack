@@ -1,6 +1,6 @@
 # Mega Menu for Magento 2
 
-Metapackage that installs the mega menu: a storefront menu that takes the place of the theme's top menu, built from the catalogue, with dropdowns, panels of columns, tabs and blocks (category groups, links, filter links, products, banners, CMS blocks). A category with nothing a visitor can buy can be left out of the menu, without a query of the catalogue on any page request. The admin creates a menu on the **Menus** page and sets the module's behaviour in its **Settings**.
+Metapackage that installs the mega menu: a storefront menu that takes the place of the theme's top menu, built from the catalogue, with dropdowns, panels of columns, tabs and blocks (category groups, links, filter links, products, banners, CMS blocks). A category with nothing a visitor can buy can be left out of the menu, without a query of the catalogue on any page request. The admin creates a menu on the **Menus** page, edits it in an editor with a preview of the storefront drawing it, and sets the module's behaviour in its **Settings**.
 
 ```bash
 composer require hryvinskyi/magento2-mega-menu-pack
@@ -14,10 +14,10 @@ Run from the Magento root, with Magento Open Source or Adobe Commerce 2.4.x (the
 
 ## What the pack installs
 
-- `hryvinskyi/magento2-mega-menu-api`, the published contracts: menus, versions, the stored tree, the written menu, the visit display rules are asked about, export and import, the settings, and the registries a theme module fills.
+- `hryvinskyi/magento2-mega-menu-api`, the published contracts: menus, versions, the stored tree, the written menu, the visit display rules are asked about, export and import, the settings, the registries a theme module fills, and what an editor needs: what each kind says about itself, a search over what a menu can link to, and the preview address of a draft.
 - `hryvinskyi/magento2-mega-menu`, the engine: menus, versions and schedule, the written menu of each store view and what rewrites it, display rules, export and import, the settings' defaults, the permissions, the cron jobs and the commands `hryvinskyi:mega-menu:publish`, `hryvinskyi:mega-menu:place` and `hryvinskyi:mega-menu:import`.
-- `hryvinskyi/magento2-mega-menu-frontend`, the storefront: the header menu in place of the theme's, a menu placed by a widget or a layout block, the markup, the styles and the script, and submenus loaded with the page or when first needed.
-- `hryvinskyi/magento2-mega-menu-admin-ui`, the **Menus** page (create, duplicate, rename, delete, export, import) and the **Mega Menu** section of the configuration.
+- `hryvinskyi/magento2-mega-menu-frontend`, the storefront: the header menu in place of the theme's, a menu placed by a widget or a layout block, the markup, the styles and the script, submenus loaded with the page or when first needed, and the render of a menu's saved draft that the editor frames.
+- `hryvinskyi/magento2-mega-menu-admin-ui`, the **Menus** page (create, duplicate, rename, delete, export, import), the editor of a menu's draft with its preview, and the **Mega Menu** section of the configuration.
 - The two shared blocks they build on: `hryvinskyi/magento2-expression-tree` (the stored form of a display rule, and its evaluation) and `hryvinskyi/magento2-category-availability` (how many products each category lists and how many of them are in stock, kept current from cron).
 - Through them: `hryvinskyi/magento2-clock`, `hryvinskyi/magento2-theme-assets`, `hryvinskyi/magento2-admin-ui`, `hryvinskyi/magento2-admin-setup-wizard` and `hryvinskyi/magento2-base`.
 
@@ -27,7 +27,7 @@ Run from the Magento root, with Magento Open Source or Adobe Commerce 2.4.x (the
 
 ### What this release does not have
 
-- **No editor.** A menu's draft starts from the catalogue, from a copy of another menu, or empty. A menu richer than the catalogue arrives by import.
+- **The editor changes a menu's tree and nothing else.** There is no design tab (a menu's Design arrives by import), no builder for a display rule and no way to take an item of the bar out of a menu.
 - **No versions page and no scheduled publish in the admin.** A menu is published and placed from the console. A campaign arrives by import.
 - **No overview and no checks, no click totals, no suggestions.**
 - **A banner's picture travels by hand** between shops: an export file names it by its path in the media folder.
@@ -36,7 +36,7 @@ Run from the Magento root, with Magento Open Source or Adobe Commerce 2.4.x (the
 
 1. Let the figures of the categories be counted. `setup:upgrade` queues the first count, and cron counts it within a minute. To count at once: `bin/magento hryvinskyi:category-availability:refresh`.
 2. Open **Content** > **Elements** > **Mega Menu**. The page needs a role with the **See the module** permission (**System** > **Permissions** > **User Roles** > **Role Resources**; **Change menus** is needed to create, and **Change the settings** under **Stores** > **Settings** > **Configuration** for the settings).
-3. Choose **New menu** (or **Start from the catalogue** on an empty page). Name it (a name such as "Main menu" gives the identifier `main-menu`), choose **The header** and tick the store views, and start from the catalogue. The menu is a draft: the storefront is unchanged.
+3. Choose **New menu** (or **Start from the catalogue** on an empty page). Name it (a name such as "Main menu" gives the identifier `main-menu`), choose **The header** and tick the store views, start from the catalogue and click **Create and open**. The editor of the new menu opens. The menu is a draft: the storefront is unchanged, whatever you change in the editor.
 4. Publish it from the Magento root, with the identifier the page shows:
 
    ```bash

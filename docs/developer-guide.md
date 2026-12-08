@@ -3,10 +3,10 @@ title: Mega Menu
 module: Hryvinskyi_MegaMenu
 doc-type: Developer Guide
 version: 1.0.0
-lede: Install, configure, run and extend the storefront mega menu that takes the place of a Magento theme's top menu.
+lede: Install, configure, run and extend the mega menu that takes the place of a Magento theme's top menu, and the editor that changes it.
 magento: 2.4.6 - 2.4.9
 php: 8.1 - 8.5
-published: 2026-12-05
+published: 2026-12-08
 publisher: Hryvinskyi
 docs-url: github.com/hryvinskyi/magento2-mega-menu
 edition: Magento Open Source and Adobe Commerce
@@ -25,6 +25,10 @@ a reference kind, a theme family or a display-rule fact, or styles it in a theme
 **Menus** page, what each setting does for the shop, what the customer sees — is in the **User Guide**; this guide
 links to it rather than repeating it.
 
+An admin edits a menu's draft in an editor that saves by itself and shows the storefront's own render of what it
+saved. The editor knows no kind of part by name: every kind describes itself, so a module that adds a kind adds it to
+the editor too.
+
 Every command block of this guide runs on the machine or container that serves the shop, from the Magento root (the
 directory that holds `app/etc/env.php`), as the user the web server runs as — on a containerised shop, inside the
 container. A block that runs somewhere else says so in its title.
@@ -35,6 +39,8 @@ container. A block that runs somewhere else says so in its title.
 | Get one published menu onto the storefront | *First verified menu* |
 | Understand versions, the written menu and what rewrites it | *Concepts* |
 | Place a menu by hand, extend it, move menus between shops | *Recipes* |
+| Make a kind of block, part or reference editable in the editor | *Describe a kind so the editor can edit it* |
+| Understand what the editor reads and writes | *Editing a draft*, *The editor's endpoints*, *The preview route* |
 | Print, style or restyle the menu in a theme | *The storefront* |
 | Run it in production | *Operations* |
 | Look up a setting, a command, a table, a contract or an extension point | *Reference* |
@@ -138,8 +144,9 @@ This chapter takes a store from installed to one published menu on the storefron
    `Store view <code>: <n> rows changed.` for each store view.
 2. Open **Content** > **Elements** > **Mega Menu** as a user whose role holds **See the module** and **Change menus**
    (*Reference → Permissions*). Choose **New menu** (or **Start from the catalogue** on an empty page), name it
-   `Main menu`, choose **The header**, tick the store views, and start from the catalogue. The page shows the
-   identifier it worked out from the name: `main-menu`. The menu is a draft, and the storefront is unchanged.
+   `Main menu`, choose **The header**, tick the store views, start from the catalogue and click **Create and open**.
+   The drawer shows the identifier it worked out from the name: `main-menu`. The editor of the new menu opens. The
+   menu is a draft, and the storefront is unchanged.
 3. Publish it:
 
    ```bash
@@ -187,6 +194,9 @@ The most common failures of this first menu:
 | **Visit** | What the server knows of a page view: the customer group, the store's date and what the page is. |
 | **Display rule** | A condition over a visit, on a part. A part whose rule fails is not written into the page at all, with everything inside it. |
 | **Variant** | The set of parts a class of visits is not shown. Visits with the same variant share one cached copy. |
+| **Description** | What a kind of part, a shape of submenu or a kind of reference says about itself so a screen can edit it: its fields and their types, where it may stand, what it holds and what a new one starts with. |
+| **Revision** | How many times a version's tree was stored: 1 once stored, one more on each replacement. A save of a draft names the revision it read. |
+| **Preview** | The storefront's own render of a menu's saved draft for one store view, at a signed address. |
 
 Table: The model
 
@@ -299,6 +309,60 @@ A fact about the page is not given for a visit that is no page in particular, an
 Whether a menu's rules ask about the page decides how the menu is cached: a menu with no such rule is one cached
 fragment for every page, and under Varnish an ESI include of its own.
 
+## Editing a draft
+
+The Admin's editor changes one thing: the tree of a menu's draft. It reads the draft together with its revision, edits
+the tree it read, and writes the printed tree back with `Version\VersionEditingInterface::saveDraft()`, naming the
+revision it read.
+
+- **A revision counts how often a version's tree was stored.** `Data\VersionInterface::getRevision()` is 1 once the
+  tree was stored and one more on each replacement. A draft has no number (`getNumber()` is null), so the revision is
+  what a save names.
+- **A save is accepted when the revision still holds.** The check and the write run with the menu's row locked inside
+  one transaction, so two saves of one draft are made one after the other. A save that names a revision the draft no
+  longer holds throws `Exception\StaleDraftException` and stores nothing; nothing in the module merges two trees, so
+  the only way on is to read the draft again. A caller with no revision to name (an import, a command, a script)
+  passes none and replaces the draft as it stands.
+- **A save writes the draft and stamps the menu.** The row of the draft and the menu's `updated_at` and `updated_by`
+  change. No written menu is made, no stale mark is set, no cache tag is cleaned and no event is dispatched, so a
+  save changes nothing a visitor sees however often it runs.
+- **The preview reads the saved draft, never an unsaved one.** `DraftMenuInterface::menuOf()` writes the draft for one
+  store view with the writer a publish uses and hands the result back in memory: nothing is stored and no cached page
+  is thrown away. The storefront package draws it at the preview route (*Reference → The preview route*).
+
+The editor keeps every field of the tree that it has no control for: it edits the parsed tree and prints it back
+through `TreeParserInterface`, instead of building a part from the fields it knows. A display rule, the screens a
+part is hidden on and a field a kind describes with a type the editor does not draw go back as they came.
+
+## How a kind describes itself
+
+The editor carries no list of kinds and no list of fields. Each kind answers `describe()` with what it says about
+itself, and the editor draws its forms and decides its drops from that, so a kind another module adds is edited with
+no line of TypeScript.
+
+| Contract | Describes | Answers `describe()` with |
+|---|---|---|
+| `Tree\StructuralKindInterface` | A kind of part that gives a menu its shape: an item, a column, a link, a category group among the links | `Data\Editing\KindDescriptionInterface` |
+| `BlockKindInterface` | A kind of block that stands in a column | `Data\Editing\KindDescriptionInterface` |
+| `Tree\SubmenuStructureInterface` | One shape of submenu, for one value of an item's `sub` | `Data\Editing\SubmenuDescriptionInterface` |
+| `LinkKindInterface` | One kind of reference | `Data\Editing\ReferenceDescriptionInterface` |
+
+Table: What describes itself
+
+A description says what the kind's own `check()` demands, and no more: a field it calls required is a field `check()`
+refuses a part without, and a place it names is a place the kind accepts. Where a kind of block and a structural kind
+answer for one code, the structural kind is the description, as it is for the parser. A kind that answers null is left
+out: the editor shows a part of it without a form and keeps every field of it.
+
+A description holds the kind's fields, each with a type from a closed set of eleven (*Reference → The kind
+description*); the places the kind may stand in (`Tree\Place`); the place of what it holds; the fields a new part
+starts with; and the kinds a new part starts out holding. It is neutral about the screen: it says *a text of at most
+40 characters*, never an input of a width. The label of each kind and field is the module's own wording, translated.
+
+The server owns every rule. The editor mirrors them for feedback — a drop that would be refused is not offered — and
+the server checks again on save: the parser refuses a tree a kind will not read, and the Admin answers with the place
+of the fault.
+
 ## Theme families and script adapters
 
 A **theme family** is a set of themes that share breakpoints and a way of running scripts. A store view's family is
@@ -375,7 +439,8 @@ A block stands in a column of a panel. The engine decides what it is and what it
 prints it. A kind needs both halves, under the same code.
 
 Implement `Hryvinskyi\MegaMenuApi\Api\BlockKindInterface` — `getCode()`, `check(PartInterface $part, string $path)`,
-`getOptionalReferences()` and `write(PartInterface $part, WriteContextInterface $context): ?WrittenBlockInterface`
+`getOptionalReferences()`, `describe(): ?KindDescriptionInterface` (what the editor edits the block by, *Describe a kind
+so the editor can edit it*) and `write(PartInterface $part, WriteContextInterface $context): ?WrittenBlockInterface`
 (null leaves the block out) — and register it in the engine's pool:
 
 ```xml {title="etc/di.xml"}
@@ -460,14 +525,22 @@ from three variables:
 
 A submenu kind with no renderer prints its control and a panel holding only its head.
 
+The shape itself — the value of an item's `sub`, where it may open and what it needs — is a member of the engine's pool
+`Hryvinskyi\MegaMenu\Model\Tree\Structure\SubmenuStructures`, argument `structures`, under the same code as the
+renderer. It implements `Hryvinskyi\MegaMenuApi\Api\Tree\SubmenuStructureInterface`: `getCode()`,
+`opensIn(Place $place, int $depth)`, `placeOfChildren()`, `getRequiredFields()` and `describe()`. The parser accepts the
+code in an item's `sub`, and the editor offers the shape under **Opens** where `opensIn()` allows it, from what
+`describe()` answers.
+
 ## Add a kind of reference
 
 A reference is any `link`, `root`, `src` or `cat` field of the tree; its `k` names the kind. Implement
-`Hryvinskyi\MegaMenuApi\Api\LinkKindInterface`, which adds `getCode()` to three roles — `check()` of
+`Hryvinskyi\MegaMenuApi\Api\LinkKindInterface`, which adds `getCode()` and `describe()` to three roles — `check()` of
 `Reference\ReferenceCheckInterface` (what the tree parser asks), `resolve()` of
 `Reference\ReferenceResolverInterface` (what the reference is in one store view, which is what writing a menu
 needs), and `export()`, `import()`, `nameOf()`, `addressOf()` of `Reference\PortableReferenceInterface` (how it
-travels to another shop):
+travels to another shop). `describe(): ?ReferenceDescriptionInterface` says what the editor writes for a reference of
+the kind (*Describe a kind so the editor can edit it*):
 
 ```xml {title="etc/di.xml"}
 <type name="Hryvinskyi\MegaMenu\Model\Reference\LinkKinds">
@@ -480,6 +553,120 @@ travels to another shop):
 ```
 
 The engine's own six kinds (`cat`, `cms`, `url`, `none`, `root`, `tab`) are registered in exactly this shape.
+
+## Describe a kind so the editor can edit it
+
+A kind the editor can edit answers `describe()`. A description is built with two factories that a kind takes by
+interface: `Editing\FieldDescriptionFactoryInterface`, one method for each type of field, and
+`Editing\KindDescriptionFactoryInterface`, with `kind()` for a part that gives the menu its shape, `block()` for a
+block, `submenu()` for a shape of submenu and `referenceKind()` for a kind of reference. This is the description of the
+block of *Add a kind of block*, whose `check()` accepts the fields `t`, `limit`, `open`, `cond` and `hide`:
+
+```php {title="Acme\StoreLocator\Model\MegaMenu\StoresBlock"}
+public function __construct(
+    private readonly FieldDescriptionFactoryInterface $fields,
+    private readonly KindDescriptionFactoryInterface $kinds
+) {
+}
+
+public function describe(): ?KindDescriptionInterface
+{
+    return $this->kinds->block(
+        'stores',
+        (string)__('Stores'),
+        [
+            $this->fields->titles('t', (string)__('Heading')),
+            $this->fields->number('limit', (string)__('How many stores'), 1, 10, true),
+            $this->fields->flag('open', (string)__('Only stores that are open now')),
+            $this->fields->rule('cond', (string)__('Shown when')),
+            $this->fields->screens('hide', (string)__('Hidden on')),
+        ],
+        null,
+        ['limit' => 5]
+    );
+}
+```
+
+Register the kind in the pool of *Add a kind of block*, as before: the editor reads the pool, so nothing else is
+registered for the editor. The arguments of `block()` are the code, the label, the fields, the place of what the block
+holds (null for a block that holds no part; `Place::Block` for one that holds links) and the starting values.
+`kind()` adds the places the kind may stand in, the kinds a new part starts out holding and the field whose value names
+what opens under it. The types of field and the members of a description are in *Reference → The kind description*.
+
+What a description has to keep true:
+
+- **It agrees with `check()`.** A field the description calls required is one `check()` refuses a part without; a
+  field it names is one `check()` accepts. The editor mirrors the rules and the server checks again on save, so a
+  description that promises more than `check()` accepts is refused on save with the place of the fault, and one that
+  promises less offers less than the kind can hold.
+- **A field left out is kept.** A field the description does not name is not drawn, and the editor writes the part
+  back with that field as it found it.
+- **A required field with no starting value is the person's to fill.** A new part starts with `startingValues` in the
+  stored form. A required field it does not carry is empty, and until the person fills it in the draft is refused on
+  save and the editor says at which place. Give a field a starting value when a sensible one exists.
+- **Starting values travel as plain data.** The editor receives text, whole numbers, flags and objects of those nested
+  once more. A value deeper than that, or a value that holds nothing, is left out whole rather than half copied, and
+  the field starts empty.
+- **A kind that cannot be edited answers null.** A part of it is shown without a form and kept whole.
+
+A field of a type the editor does not draw is shown as unchangeable and its value is kept. *Reference → The kind
+description* says which types those are.
+
+## Let the editor search for a kind of reference
+
+The editor's **Add to the menu** drawer searches what the shop has to link to. It asks `LinkSearchInterface::find($words,
+$storeId, $page, $perPage)` and nothing else. The engine answers it (`Model\Reference\ReferenceSearch`) by asking every kind of reference in the `LinkKinds` pool
+that takes on the role `Reference\ReferenceSearchInterface`, in the order they are registered, and passing over every
+other: a kind that names nothing a person could look for (an address typed by hand, no link, the top of the
+catalogue, the category of the tab) does not implement it and is never asked.
+
+A kind takes the role on by implementing the interface beside `LinkKindInterface`, and registers nothing more. Its
+`find()` answers at most `getLimit()` matches of the words in `getStoreId()`, in an order the same words always answer
+in, and builds each with `Reference\ReferenceMatchFactoryInterface::found($kind, $label, $reference, $name, $path)`.
+This is the search of the brand kind of *Add a kind of reference* (its methods of the three other roles are omitted):
+
+```php {title="Acme\Brands\Model\MegaMenu\BrandLinkKind"}
+public function __construct(
+    private readonly ReferenceMatchFactoryInterface $matches,
+    private readonly FieldDescriptionFactoryInterface $fields,
+    private readonly KindDescriptionFactoryInterface $kinds,
+    private readonly BrandNamesInterface $brands
+) {
+}
+
+public function describe(): ?ReferenceDescriptionInterface
+{
+    return $this->kinds->referenceKind('brand', (string)__('A brand'), [
+        $this->fields->number('id', (string)__('The brand'), 1, null, true),
+    ]);
+}
+
+public function find(ReferenceQueryInterface $query): array
+{
+    $found = [];
+    foreach ($this->brands->named($query->getStoreId(), $query->getWords(), $query->getLimit()) as $brand) {
+        $found[] = $this->matches->found(
+            'brand',
+            (string)__('A brand'),
+            ['k' => 'brand', 'id' => $brand->getId()],
+            $brand->getName(),
+            ''
+        );
+    }
+
+    return $found;
+}
+```
+
+`$reference` is the whole object the editor writes into the tree, the `k` field included, so the editor adds a thing
+without knowing what a reference of the kind holds. `$name` is the thing's own name in the store view, and `$path` is
+what tells two things of one name apart, such as the category a category stands under, or `''` where nothing does. A
+kind that answers more than `getLimit()` matches is held to the limit. Words that are blank are no search: nothing is
+asked of the shop.
+
+A field accepts the kinds of reference that its own description lists, so a new kind is offered in the fields of a
+block you add when they list it. The fields of the engine's own kinds list the engine's six.
+
 
 ## Add a theme family
 
@@ -693,7 +880,7 @@ shows only as a member that is never reached.
 
 | Pool | Found by | So the item name |
 |---|---|---|
-| `LinkKinds`, `BlockKinds`, `ProductSources`, `VisitFacts`, `PageTypes`, `ScriptAdapters` | the member's own `getCode()` | is free; it only lets another module replace or remove the item |
+| `LinkKinds`, `BlockKinds`, `PartKinds`, `SubmenuStructures`, `ProductSources`, `VisitFacts`, `PageTypes`, `ScriptAdapters` | the member's own `getCode()` | is free; it only lets another module replace or remove the item |
 | `BlockRenderers`, `SubmenuRenderers` | the member's own `getKind()` | is free, as above |
 | `FamilyPresentations` | the item name, read as the family's code | **must be the family's code** |
 | `AdapterBootstraps` | the item name, read as the adapter's code | **must be the adapter's code** |
@@ -809,6 +996,10 @@ The markup and the class names are a contract a theme may rely on; the styles ar
   (**Hide ‹title› submenu** while it is open) that carries `aria-expanded` and names the panel it controls. No
   element has a menu role. A link to the page being viewed carries `aria-current="page"`; a link that leads outside
   the shop carries `rel="external noopener"`.
+- Each item of the bar, each column and each block carries `data-mm-part`, the identifier of the part of the tree it was
+  written from, and `data-mm-key`, the key that is unique to it in the written menu. The entries a category group
+  yields share the group's `data-mm-part`. The render of a draft reads `data-mm-part` to tell the editor what was
+  clicked (*Reference → The preview route*).
 - A link names what it leads to in `data-mm-target` (`c<category id>` or `p<CMS page identifier>`), so the link to
   the page being viewed can be marked in a copy printed once for every page.
 - Every closed panel is `display: none`, so a picture marked for lazy loading is not requested until its panel
@@ -975,8 +1166,8 @@ the same fact from `Hryvinskyi\MegaMenuApi\Api\ScheduledWorkInterface::lastRunAt
   Run it after adding anything of *Recipes*.
 - **`bin/magento setup:static-content:deploy -f`** publishes the storefront files of
   `Hryvinskyi_MegaMenuFrontend` — `js/core.js`, `js/adapter/requirejs.js`, `js/breadcrumbs-mixin.js`,
-  `css/standard/menu.css` and the five `css/standard/critical-*.css` — the Admin package's
-  `js/admin-pages/menus.js`, `css/admin-pages.css` and `css/settings.css`, and, where the bridge is installed,
+  `css/standard/menu.css` and the five `css/standard/critical-*.css` — the storefront package's `js/preview.js`, the Admin package's
+  `js/admin-pages/menus.js`, `js/admin-pages/editor.js`, `css/admin-pages.css` and `css/settings.css`, and, where the bridge is installed,
   `Hryvinskyi_MegaMenuHyva`'s `js/alpine.js` and `css/hyva/*.css`.
 - Run both after every upgrade, in production mode, then `bin/magento cache:flush`.
 
@@ -1050,8 +1241,8 @@ Declared by `hryvinskyi/magento2-mega-menu` and checked by the Admin package. Gi
 
 | Role resource | ID | Allows |
 |---|---|---|
-| **Content** > **Elements** > **See the module** | `Hryvinskyi_MegaMenu::view` | The menu entry and the **Menus** page with its list, read-only |
-| **See the module** > **Change menus** | `Hryvinskyi_MegaMenu::menus` | New menu, Duplicate, Rename, Delete, Export, Export all and Import. A role without it sees the list with none of these, and the server refuses such a call. |
+| **Content** > **Elements** > **See the module** | `Hryvinskyi_MegaMenu::view` | The menu entry and the **Menus** page with its list, read-only; the editor's page and what it reads: the draft, the search and a category group's list |
+| **See the module** > **Change menus** | `Hryvinskyi_MegaMenu::menus` | New menu, Duplicate, Rename, Delete, Export, Export all and Import, and in the editor the save and the conversion of a category group. A role without it sees the list with none of these and the editor with nothing to change, and the server refuses such a call. |
 | **See the module** > **Publish and schedule** | `Hryvinskyi_MegaMenu::publish` | Nothing in 1.0.0: publishing and placing are console commands, which check no permission, and no Admin screen publishes or schedules. |
 | **Stores** > **Settings** > **Configuration** > **Change the settings** | `Hryvinskyi_MegaMenu::config` | The **Mega Menu** section of the configuration, and the **Settings** tab of the page |
 
@@ -1087,8 +1278,8 @@ the resized pictures under `pub/media/mega_menu/cache/` and `var/log/mega_menu.l
 | `hryvinskyi_mega_menu` | `menu_id`, `code` (unique), `name`, `place` (`header`, `manual`), `design` (JSON), `updated_at`, `updated_by` |
 | `hryvinskyi_mega_menu_store` | The store views a menu serves: `menu_id`, `store_id` |
 | `hryvinskyi_mega_menu_header` | The header slot: `store_id` (primary key), `menu_id`. One menu per store view. |
-| `hryvinskyi_mega_menu_version` | `version_id`, `menu_id`, `kind` (`regular`, `draft`, `campaign`), `number`, `name`, `tree` (JSON), `changes` (JSON), `live_from`, `starts_at`, `ends_at`, `saved_at`, `saved_by`, `note` |
-| `hryvinskyi_mega_menu_written` | The written menu: `menu_id`, `store_id` (primary key together), `revision`, `bar_hash`, `submenus_hash`, `rules`, `flags`, `document`, `rule_dates`, `next_change_at`, `written_at`, `checked_on` |
+| `hryvinskyi_mega_menu_version` | `version_id`, `menu_id`, `kind` (`regular`, `draft`, `campaign`), `number`, `name`, `tree` (JSON), `changes` (JSON), `live_from`, `starts_at`, `ends_at`, `saved_at`, `saved_by`, `note`, `revision` (how many times the tree was stored, starting at 1; a save of a draft names it) |
+| `hryvinskyi_mega_menu_written` | The written menu: `menu_id`, `store_id` (primary key together), `revision`, `bar_hash`, `submenus_hash`, `rules`, `flags`, `document`, `rule_dates`, `next_change_at`, `written_at`, `checked_on`. Its `revision` is a hash of what a store view is shown, not the version's revision |
 | `hryvinskyi_mega_menu_stale` | Why the written menus must be written again: `reason` (primary key: `catalogue`, `availability`, `settings`, `nightly`), `mark`, `marked_at` |
 | `hryvinskyi_category_availability` | `store_id`, `category_id` (primary key together), `listed_count`, `in_stock_count`, `branch_has_stock`. A category that lists nothing and has no stock below it has no row. |
 | `hryvinskyi_category_availability_pending` | What must be counted again: `kind` (`category`, `product`, `all`) and `entity_id` (primary key together), and `mark`, a counter raised by every queueing, so a run removes only the entries it read |
@@ -1126,7 +1317,7 @@ key. Each checks the resource shown; a missing permission is the Admin's own acc
 | Route | Method | Resource | Body or query | Answers |
 |---|---|---|---|---|
 | `hryvinskyi_mega_menu/menus/index` | GET | `::view` | | The page |
-| `hryvinskyi_mega_menu/menus/content` | GET | `::view` | | The page's document: the menus, the store views' headers, what is coming up, the seeds, what the admin may do, whether an editor is present, and the largest import the page accepts |
+| `hryvinskyi_mega_menu/menus/content` | GET | `::view` | | The page's document: the menus, the store views' headers, what is coming up, the seeds, what the admin may do, the address of the editor a row opens (null for a role that may not open it), and the largest import the page accepts |
 | `hryvinskyi_mega_menu/menus/create` | POST | `::menus` | `{name, place, stores, seed, copyOf}` | `{document, id}` |
 | `hryvinskyi_mega_menu/menus/rename` | POST | `::menus` | `{id, name}` | `{document}` |
 | `hryvinskyi_mega_menu/menus/duplicate` | POST | `::menus` | `{id}` | `{document, id}` |
@@ -1147,6 +1338,35 @@ export is 422 `{refused: "not_export", firstMember}`, and one with a fault in th
 literal, not the name of a member. The actor recorded on a change is the signed-in admin's user name, never a value
 from the request.
 
+## The editor's endpoints
+
+The editor's page opens at `hryvinskyi_mega_menu/editor/index`, with the menu's id in the parameter `id`, and calls the
+addresses below, which its document gives it with the admin's secret key. Every address carries its menu in `id`; the
+save, the load and the group endpoints read it, so a request of the page reaches no other menu, and the search carries
+it and ignores it, because a search reads the shop and no menu. Each endpoint checks the resource shown; a missing
+permission is the Admin's own access-denied page, not JSON. A page address that names a menu the shop does not have is
+the Admin's own not-found page, and the JSON endpoints that read a menu answer 404 `{error: "unknown_menu"}`.
+
+| Route | Method | Resource | Body | Answers |
+|---|---|---|---|---|
+| `hryvinskyi_mega_menu/editor/index` | GET | `::view` | | The editor's page, with its document |
+| `hryvinskyi_mega_menu/editor/load` | GET | `::view` | | `{tree, revision}`: the draft's tree in its stored form, printed by the engine, and the revision a save of it must name |
+| `hryvinskyi_mega_menu/editor/save` | POST | `::menus` | `{tree, revision}` | `{revision}`: the revision the next save must name |
+| `hryvinskyi_mega_menu/editor/search` | POST | `::view` | `{words, storeId, page}` | `{matches: [{kind, label, reference, name, path}], more}`; 20 matches a page |
+| `hryvinskyi_mega_menu/editor/group` | POST | `::view` | `{partId, storeId}` | `{entries: [{category, title, own, badge, leftOut}]}`; `leftOut` is `''` or a `LeftOutReason` value |
+| `hryvinskyi_mega_menu/editor/groupLinks` | POST | `::menus` | `{partId, storeId}` | `{part: {k, values, kids}}`: a block of links in the stored form, with no identifiers; nothing is stored |
+
+Table: The editor's endpoints
+
+A save is refused two ways, each with a status of its own, because the page saves by itself and must tell them apart:
+a tree the engine will not read is 422 `{refused: "invalid_tree", path}`, `path` being the place of the fault in the
+tree (`kids[0].kids[2].ident`), and a draft that someone else saved is 409 `{refused: "stale_draft"}`. Nothing is
+stored in either case. The other answers are those of *The Admin's endpoints*: 400 `{error: "<member>"}` for a body that
+does not hold, 404 `{error: "unknown_menu"}` and 500 `{error: "error"}`. The actor recorded on a save is the
+signed-in admin's user name. The page's document carries `menu`, `draft` (`version`, `revision`), `may` (`change`:
+whether the admin holds `::menus`), the descriptions (`partKinds`, `submenuShapes`, `referenceKinds`) and `previews`
+(one signed address for each store view the menu serves).
+
 ## Published contracts
 
 Every interface, enum and exception under `Hryvinskyi\MegaMenuApi\Api` carries `@api`. A contract holds the methods
@@ -1160,7 +1380,7 @@ of one role, so a class asks for what it calls and nothing wider.
 | `MenuSeedInterface`, `MenuSeedsInterface` | *Extension point*, and the registered seeds for whoever offers the choice. |
 | `HeaderPlacementInterface` | `menuIdOf($storeId)`, `storeIdsOf($menuId)`: which menu a store view's header shows. |
 | `Version\MenuVersionsInterface` | `get`, `draftOf`, `unpublishedChanges`, `listOf`. |
-| `Version\VersionEditingInterface` | `saveDraft`, `saveCampaign`, `deleteCampaign`. |
+| `Version\VersionEditingInterface` | `saveDraft($menuId, $tree, $actor, $revision = null)`, `saveCampaign`, `deleteCampaign`. A draft save that names a revision the draft no longer holds throws `Exception\StaleDraftException` and stores nothing; with no revision it replaces the draft as it stands (*Concepts → Editing a draft*). |
 | `PublishingInterface` | `publish($menuId, $actor, $note)`. Throws `Exception\NothingToPublishException` when the draft does not differ from what is live. |
 | `ScheduleInterface` | `liveAt`, `liveTreeAt`, `nextSwitchAfter`, `upcoming`. Instants are UTC, `Y-m-d H:i:s`. |
 | `ScheduledWorkInterface` | `lastRunAt()`: when the engine's scheduled pass last ended, or null before its first run. |
@@ -1170,13 +1390,20 @@ of one role, so a class asks for what it calls and nothing wider.
 | `MenuWriterInterface` | `write($menuId, $storeId)`, `writeAll()`. `write()` throws `Exception\MenuBeingWrittenException` when its turn did not come: nothing was stored, and the caller decides what that means. |
 | `WrittenMenuLookupInterface` | `writtenMenuOf($menuId, $storeId)`: the stored written menu or null. Nothing is written and no cached page is thrown away, however often it is asked. |
 | `DraftBarInterface` | `barOf($menuId, $storeId)`: the entries of a draft's bar as a store view would show it, without what opens under them. |
+| `DraftMenuInterface` | `menuOf($menuId, $storeId)`: the whole menu of a draft, as the writer makes it for a store view, handed back in memory. Nothing is stored and no cached page is thrown away. It costs what a page of the storefront costs. |
+| `Preview\PreviewAddressInterface` | `urlOf($menuId, $storeId, $editorOrigin)`: the signed address at which the storefront draws the saved draft (*The preview route*). Only the storefront package implements it. |
 | `MenuCacheTagsInterface` | `ofMenu($menuId)`, `ofSubmenus($menuId)`, `ofHeader($storeId)`. |
 | `Written\LinkFactoryInterface`, `PictureFactoryInterface`, `EntryFactoryInterface`, `SubmenuFactoryInterface`, `TabFactoryInterface`, `ColumnFactoryInterface`, `BlockFactoryInterface` | One factory per value of a written menu. A block kind asks for the factories of the values it builds. |
 | `VisitFactoryInterface` | `forPage(...)`, `forNoPage(...)`: the visit rules are asked about. |
 | `MenuForVisitInterface` | `variantOf($head, $visit)`, `prepare($menu, $variant)`: applies the display rules. |
 | `VisitFactInterface`, `PageTypesInterface` | *Extension point*, and the page types a rule may ask about (`all()`, `ofAction($fullActionName)`). |
-| `LinkKindInterface`, `Reference\ReferenceCheckInterface`, `ReferenceResolverInterface`, `PortableReferenceInterface` | *Extension point*, and its three roles. |
-| `BlockKindInterface`, `ProductSourceInterface` | *Extension points*: a kind of block of a panel, and a way of choosing a products block's products. |
+| `LinkKindInterface`, `Reference\ReferenceCheckInterface`, `ReferenceResolverInterface`, `PortableReferenceInterface` | *Extension point*, and its three roles. A kind also answers `describe()`. |
+| `Reference\ReferenceSearchInterface`, `Reference\ReferenceMatchFactoryInterface` | A role a kind of reference may take on: `find(ReferenceQueryInterface)` looks for the things of the shop it names, and the factory builds a match. |
+| `LinkSearchInterface` | `find($words, $storeId, $page, $perPage)`: one page of everything a menu can link to, asked of every kind that can search. |
+| `BlockKindInterface`, `ProductSourceInterface` | *Extension points*: a kind of block of a panel, which also answers `describe()`, and a way of choosing a products block's products. |
+| `Tree\PartKindInterface`, `Tree\StructuralKindInterface`, `Tree\SubmenuStructureInterface`, `Tree\Place` | What the tree parser asks of the kind of a part, a kind that gives a menu its shape, one shape of submenu, and the five places a part stands in. `StructuralKindInterface` and `SubmenuStructureInterface` are *extension points*; each answers `describe()`. |
+| `Editing\KindDescriptionsInterface`, `Editing\KindDescriptionFactoryInterface`, `Editing\FieldDescriptionFactoryInterface` | What every kind says about itself (*The kind description*), and the two factories a kind builds its description with. |
+| `Editing\CategoryGroupViewInterface`, `Editing\CategoryGroupConversionInterface` | A category group as a screen reads it for one store view, and the links it becomes (*The category group's view and its conversion*). |
 | `Storefront\ThemeFamilyInterface`, `ThemeFamiliesInterface`, `ScriptAdapterInterface`, `ScriptAdaptersInterface` | *Extension points*, and the registries, with `ofStore($storeId)` and `all()`. The setting's `auto` is the default adapter of the store view's family. |
 | `MenuExportInterface` | `export($menuIds): string`, `fileName($menuIds)`. |
 | `MenuImportInterface` | `preview($json)` writes nothing; `import($json, $choices, $actor)` creates the menus as drafts. `MAX_BYTES` is 2 MiB. Throws `Exception\NotAMenuExportException` (carries the first member) and `Exception\InvalidExportException` (carries the place of the fault). |
@@ -1191,7 +1418,7 @@ The data types are `Data\MenuInterface`, `NewMenuInterface`, `MenuDesignInterfac
 `WrittenSubmenuInterface` with kinds `dropdown`, `panel` and `tabs`, `WrittenTabInterface`,
 `WrittenColumnInterface`, `WrittenBlockInterface`, `WrittenLinkInterface`, `WrittenPictureInterface`,
 `ResolvedLinkInterface`, `WriteContextInterface`), `Data\Visit\VisitInterface`, `VariantInterface` and
-`Data\Transfer\ImportPreviewInterface`, `ImportedMenuInterface`, `MissingLinkInterface`, `ArrivedMenuInterface`.
+`Data\Transfer\ImportPreviewInterface`, `ImportedMenuInterface`, `MissingLinkInterface`, `ArrivedMenuInterface`, and, for the editor, `Data\Editing\KindDescriptionInterface`, `SubmenuDescriptionInterface`, `ReferenceDescriptionInterface`, `FieldDescriptionInterface`, `FieldChoiceInterface`, `FieldType`, `NewPartInterface`, `CategoryGroupEntryInterface` and `LeftOutReason`, and `Data\Reference\ReferenceQueryInterface`, `ReferenceMatchInterface` and `ReferenceMatchesInterface`. `Exception\StaleDraftException` joins the exceptions above.
 
 The storefront package publishes eight of its own, under `Hryvinskyi\MegaMenuFrontend\Api`:
 `BlockRendererInterface`, `SubmenuRendererInterface`, `AdapterBootstrapInterface`, `FamilyPresentationInterface`,
@@ -1206,7 +1433,7 @@ and the four view contracts a template receives — `BlockViewInterface`, `Subme
 
 ## Extension points
 
-The interface a member implements is `@api`. Of the pool classes, seven carry `@api` as well — `ThemeFamilies`,
+The interface a member implements is `@api`. The parser and the editor ask a kind of part and a shape of submenu what their contracts say; what the written menu prints for a part is the engine's writer's. Of the pool classes, seven carry `@api` as well — `ThemeFamilies`,
 `ScriptAdapters`, `FamilyPresentations`, `AdapterBootstraps`, `BlockRenderers`, `SubmenuRenderers` and
 `ChangeListenerPool` — and the rest do not, so read the package's `CHANGELOG.md` before an upgrade if you depend on
 one of those. Add to a pool only in your module's **global** `etc/di.xml`, and name the item as
@@ -1216,6 +1443,8 @@ one of those. Add to a pool only in your module's **global** `etc/di.xml`, and n
 |---|---|---|---|---|
 | A reference kind | `MegaMenuApi\Api\LinkKindInterface` | `Hryvinskyi\MegaMenu\Model\Reference\LinkKinds` | `kinds` | `cat`, `cms`, `url`, `none`, `root`, `tab` |
 | A block kind | `MegaMenuApi\Api\BlockKindInterface` | `Hryvinskyi\MegaMenu\Model\Block\BlockKinds` | `kinds` | `cats`, `links`, `banner`, `cms`, `filter`, `products` |
+| A kind of part that gives a menu its shape | `MegaMenuApi\Api\Tree\StructuralKindInterface` | `Hryvinskyi\MegaMenu\Model\Tree\Structure\PartKinds` | `structural` | `item`, `col`, `link`, `cats` |
+| A shape of submenu | `MegaMenuApi\Api\Tree\SubmenuStructureInterface` | `Hryvinskyi\MegaMenu\Model\Tree\Structure\SubmenuStructures` | `structures` | `none`, `drop`, `mega`, `tabs` |
 | A product source | `MegaMenuApi\Api\ProductSourceInterface` | `Hryvinskyi\MegaMenu\Model\Product\Source\ProductSources` | `sources` | `new`, `sale`, `best` |
 | A seed | `MegaMenuApi\Api\MenuSeedInterface` | `Hryvinskyi\MegaMenu\Model\Menu\Seed\MenuSeeds` | `seeds` | `catalogue`, `copy`, `empty` |
 | A visit fact | `MegaMenuApi\Api\VisitFactInterface` | `Hryvinskyi\MegaMenu\Model\Visit\VisitFacts` | `facts` | `customer_group`, `date`, `page_type`, `category_page`, `cms_page` |
@@ -1230,6 +1459,141 @@ one of those. Add to a pool only in your module's **global** `etc/di.xml`, and n
 | A rule operator | `ExpressionTree\Api\OperatorInterface` | `Hryvinskyi\ExpressionTree\Model\OperatorPool` | `operators` | `==`, `!=`, `()`, `!()`, `>=`, `>`, `<=`, `<` |
 
 Table: Extension points
+
+## The kind description
+
+The members of a description, as `Data\Editing` publishes them. The editor reads them from the shop's
+`Editing\KindDescriptionsInterface`: `parts()`, `submenus()` and `references()`.
+
+| Description | Members |
+|---|---|
+| `KindDescriptionInterface` | `getCode()`, `getLabel()`, `getFields()`, `getPlaces()` (`Tree\Place`), `getPlaceOfChildren()`, `getSubmenuField()` (the field whose value names what opens under the part, where there is one), `getStartingValues()`, `getStartingChildren()` (the codes of the kinds a new part holds) |
+| `SubmenuDescriptionInterface` | `getCode()`, `getLabel()`, `getPlaces()` (where an item may open it), `getMaxDepth()` (it opens while fewer parts than this stand above the item; null for any depth), `getRequiredFields()` (what the item needs besides its own required fields), `getPlaceOfChildren()`, `getStartingChildren()` |
+| `ReferenceDescriptionInterface` | `getCode()`, `getLabel()`, `getFields()` (beside the field `k` that names the kind) |
+| `FieldDescriptionInterface` | `getName()`, `getLabel()`, `getType()` (`FieldType`), `isRequired()`, `getMaxLength()`, `getMinimum()`, `getMaximum()`, `getChoices()`, `getReferenceKinds()`, `getFields()`, `getKeyField()` |
+
+Table: Descriptions
+
+`Tree\Place` is `top` (the bar), `dropdown`, `panel`, `column` and `block`. A kind says where it stands, and the kind of
+the part above decides the place of its children.
+
+The closed set of field types, with the method of `FieldDescriptionFactoryInterface` that makes each. The editor draws
+the first eight and shows the last three as unchangeable, keeping their values:
+
+| `FieldType` | Method | Holds | Limits |
+|---|---|---|---|
+| `text` | `text($name, $label, $maxLength, $required)` | A text | At most `$maxLength` characters; null for any |
+| `flag` | `flag($name, $label)` | Yes or no | |
+| `number` | `number($name, $label, $minimum, $maximum, $required)` | A whole number | Within the range; null for no bound |
+| `choice` | `choice($name, $label, $choices, $required)`, with `option($value, $label)` | One of a list | The values the field offers |
+| `titles` | `titles($name, $label)` | A text for each store view code, `*` for every other store view | |
+| `reference` | `reference($name, $label, $kinds, $required)` | An object whose `k` names one of `$kinds` | The kinds of reference it accepts |
+| `record` | `record($name, $label, $fields, $required)` | One object with fields of its own | |
+| `records` | `records($name, $label, $fields, $keyField)` | A list of objects, each found by `$keyField` rather than by where it stands | |
+| `rule` | `rule($name, $label)` | A display rule | |
+| `screens` | `screens($name, $label)` | True for each screen the part is not shown on | |
+| `widths` | `widths($name, $label)` | A width of twelve for each screen | |
+
+Table: Field types
+
+A field the check accepts in a written form that no type carries, such as a path below the media folder or a CMS
+block's identifier, is a `text`, and the engine refuses the written form on save, naming the field. The page document
+holds the descriptions as plain data, with the fields of a record flattened into one list (`in` names the record a
+field stands in) and the values of a choice in a list of their own. A field's `label` and a kind's `label` are read
+as text, so a translated phrase is cast with `(string)` first.
+
+## The category group's view and its conversion
+
+A category group follows the catalogue: what it prints is decided by rules and not by a list someone keeps, and the
+rules read one store view's catalogue. Two contracts of `Editing` let a screen show a group and cut it loose.
+
+| Contract | Does |
+|---|---|
+| `CategoryGroupViewInterface::of($menuId, $partId, $storeId)` | Answers every subcategory the group considers in that store view, in the catalogue's order, as `Data\Editing\CategoryGroupEntryInterface`: `getCategoryId()`, `getTitle()` (the title the menu prints: the one typed for the category in the group, else the store view's name), `getOwnTitle()` (the title typed in the group; `''` for none), `getBadge()` and `getLeftOutBy()`. Throws `NoSuchEntityException` when the menu has no draft or the draft holds no group of that identifier. It reads the draft as saved. |
+| `CategoryGroupConversionInterface::linksOf($menuId, $partId, $storeId)` | Answers the block of links the group becomes when it is cut loose from the catalogue, as `Data\Editing\NewPartInterface` (a kind, its fields and what stands inside it, with no identifier): one link for each subcategory the group prints at that moment. Each link holds a reference to its category and the title map and badge typed for it, never a name or address read in the store view, so a menu that serves two store views keeps each one's names. Throws `InvalidTreeException` when the group does not stand in a column, because a link stands only inside a block. Nothing is stored. |
+
+Table: The category group's contracts
+
+`getLeftOutBy()` is null for a subcategory the menu prints, and otherwise a `Data\Editing\LeftOutReason`:
+
+| Value | The subcategory is left out because |
+|---|---|
+| `notInMenus` | The catalogue keeps it out of menus, and **Respect “Include in Menu”** is **Yes** |
+| `nothingToBuy` | Nothing can be bought in it or below it, and the group leaves such categories out |
+| `leftOutByHand` | The group's own list of overrides marks it as left out |
+| `hasItemOfItsOwn` | An item of the bar links to it, and the group leaves those out |
+| `beyondTheLimit` | The group shows fewer subcategories than it has (`max`), and this one falls beyond that |
+
+Table: Why a group leaves a subcategory out
+
+The rule that leaves a subcategory out is one class, which names the reason rather than answering yes or no, and both
+the write of the menu and the view ask it, so what a screen says is left out is what the storefront leaves out. A
+caller never handles a new part's identifiers: whoever puts a `NewPartInterface` into a tree mints them, because an
+identifier is unique within one tree and is what a display rule and a campaign's change address a part by.
+
+## The preview route
+
+The storefront package draws a menu's saved draft at one address, `mega_menu/preview/index` of a store view of the
+shop, so that the editor can frame the storefront's own render of it rather than a copy drawn in the Admin.
+`MegaMenuApi\Api\Preview\PreviewAddressInterface::urlOf($menuId, $storeId, $editorOrigin)` writes the address, and the
+storefront package is the one module that implements it. The Admin package takes the writer through this contract and
+names no storefront class, and so does any other module that frames the preview.
+
+| Query member | Holds |
+|---|---|
+| `menu` | The menu's row id |
+| `store` | The store view's id |
+| `origin` | The origin of the page that frames the render: scheme, host and, where it is not the scheme's own, the port. It is the origin of the request the editor was served on |
+| `until` | The instant after which the address is not answered, in seconds since the epoch |
+| `sig` | The signature of the four facts above |
+
+Table: The preview address
+
+The signature is an HMAC-SHA256 made with the installation's encryption key by `EncryptorInterface::hash()` over the
+four facts, each written as `name=value` and joined by a line feed, and is compared with `hash_equals()`. The address
+also names the store view the way the platform switches store views, so the request resolves to it and the render
+follows it in everything: the catalogue's names and addresses, the theme family and the script adapter. An address
+signed for another store view is not answered.
+
+- **The signature is the whole permission.** There is no admin session behind the route. It is checked before
+  anything is read: an address this installation did not sign, one whose `until` has passed, one for another store
+  view, and one with a malformed fact are answered with the bare 404 and no hint of which fact was wrong. A signed
+  address lives for 43,200 seconds; the argument `lifetime` of `Hryvinskyi\MegaMenuFrontend\Model\Render\PreviewAddress`
+  sets it. After `bin/magento encryption:key:change`, every address written before it stops verifying; the editor
+  writes new ones each time its page opens.
+- **What is answered.** A page of the store view with the menu in it and nothing else (the handle
+  `mega_menu_preview_index` on the `empty` layout), printed by the template that prints a published menu, so the
+  draft carries the store view's own styles and script. The answer is never cached by the shop or by anything in front
+  of it, and carries `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`,
+  `Cache-Control: no-store, no-cache, must-revalidate` and `Pragma: no-cache`. A store view that shows no mega menu
+  answers 200 with one sentence marked `data-mm-preview="off"`.
+- **What it reads.** The saved draft, through `DraftMenuInterface::menuOf()`, for the visit with no page facts and the
+  store view's default customer group (`VisitFactoryInterface::forNoPage()`). A rule on the customer group or the date
+  is judged for that visit. A rule on a fact about the page is passed over, as for any visit that is no page in
+  particular (*Concepts → Display rules*), so the part is shown. The route writes nothing, sets no stale mark and
+  cleans no cache tag.
+- **Framing.** The platform sends `X-Frame-Options: SAMEORIGIN`, so the frame draws only while the admin and the
+  storefront share an origin. Where they do not, the editor cannot read the frame and says so.
+
+**The message the framed page posts.** The render loads `js/preview.js`, and only this render loads it, as a deferred
+external script whose attribute `data-mm-editor` carries the signed `origin`. The script posts to `window.parent`, to
+that origin and to no other, and a page that names no origin posts nothing. Every message is one object:
+
+```json
+{"mega": "hryvinskyi:mega-menu-preview", "says": "partClicked", "part": "i_women"}
+```
+
+| `says` | `part` | When |
+|---|---|---|
+| `partClicked` | The `data-mm-part` of the nearest ancestor of what was clicked that carries one | Any click inside a menu of the page. The script cancels the click, so no link of the render leads anywhere; the menu's own script still sees it, so a submenu opens |
+| `submenuShown` | The `data-mm-part` of the innermost open item (`.mm__item[data-mm-open]`), or null | Each time the item whose submenu is open changes, and with null when the last one closes |
+
+Table: Messages of the framed render
+
+A receiver believes a message only when all three hold: `event.origin` is the origin of the frame's own signed
+address, `event.source` is the window of that very frame, and the data has the shape above. The Admin's editor does
+this. It answers `partClicked` by choosing the named part in its tree, and `submenuShown` by marking that part as the
+one the preview is showing.
 
 ## The stored tree
 
@@ -1345,6 +1709,7 @@ Sizes as on disk; gzipped with `gzip -9`.
 | `js/core.js` | 9,279 | 3,877 | The core: opens and closes the menu, loads submenus, handles the keyboard and the drawer. No dependency. |
 | `js/adapter/requirejs.js` | 2,395 | 1,254 | Starts the core through RequireJS on a theme of the standard family, drives the theme's phone drawer, and keeps the block holding the menu readable by a screen reader while the menu is a bar. |
 | `js/breadcrumbs-mixin.js` | 2,423 | 1,279 | Fills a product page's category breadcrumbs from the menu, as a mixin on `Magento_Theme/js/view/breadcrumbs`. |
+| `js/preview.js` | 1,065 | 631 | Loaded by the render of a draft alone, never by a page of the shop: it posts what was clicked and which submenu is open to the editor that frames the render, and cancels every click in the menu (*The preview route*). |
 | `css/standard/menu.css` | 41,471 | 4,103 | The full stylesheet of the standard family. |
 | `css/standard/critical-xs.css`, `-s`, `-m`, `-l`, `-xl` | 2,644 – 2,659 | 927 – 934 | The critical style for a bar that starts at that breakpoint, printed inline before the menu. |
 
@@ -1445,19 +1810,35 @@ analysis until it upgrades.
 | `bin/magento module:enable` stops and names a module | That module is disabled and this one requires it. Add it to the command and run it again. |
 | An import is refused as "not a menu export" | The file's first member is not `mega_menu_export`; the message names the member it starts with. Nothing was written. |
 | An import is refused with a place | A field of the file is in a form the parser does not accept; the place is the path inside the file. Nothing was written. |
+| The editor says someone else has saved the menu (a save answers 409 `stale_draft`) | The save named a revision the draft no longer holds. Another admin, another window or a script saved it between the editor's read and its save. Nothing was stored. The editor stops saving and offers to read the draft again, which loses what is on its screen; nothing merges two trees. |
+| The editor says the menu is not complete at a place (a save answers 422 `invalid_tree`) | The parser refused the tree and `path` is the place of the fault, such as `kids[0].kids[1].root`. A required field is empty, often a field that a new part of a kind you added starts without: give it a starting value in `describe()`, or the person fills it in. |
+| A kind you added has no form in the editor, and its parts say *This screen has nothing to edit for this part* | `describe()` answers null, or the kind is not in the pool the editor reads (`BlockKinds`, `PartKinds`, `SubmenuStructures` or `LinkKinds`, under its own `getCode()`). The editor keeps such a part whole. |
+| A field you described is refused when saved | The description promises something `check()` does not accept. Make the two agree: a field the description calls required is one `check()` refuses a part without. |
+| The preview frame is empty or shows a page that is not found | The signed address did not verify. It lives 43,200 seconds, and `bin/magento encryption:key:change` ends every address written before it. Reload the editor's page, which writes new ones. A page of the store view that answers 404 for a hand-written address is the same refusal. |
+| The editor says the storefront did not show the preview | The browser would not frame the render: the Admin and the storefront do not share an origin, and the platform sends `X-Frame-Options: SAMEORIGIN`. The rest of the editor works. |
 
 Table: Troubleshooting
 
 # Limits
 
-- **There is no editor.** A menu's draft starts from the catalogue, from a copy of another menu, or empty; a menu
-  richer than the catalogue seed arrives by import, which is also the only way to set a menu's Design.
-- **There is no versions page and no placement screen.** Publishing, placing and importing are the console commands
-  of *Reference → Console commands*, and a campaign arrives by import; the engine then switches to it and back by
+- **The editor changes a menu's tree and nothing else.** It has no design tab (a menu's Design is set by an import
+  only), no preview at a chosen width, no builder for a display rule, no screen for versions or campaigns, no overview,
+  no checks and no suggestions, and it cannot publish or place a menu. A display rule, the screens a part is hidden on
+  and a column's width for each screen are shown as unchangeable, and the editor writes them back as they were.
+- **The editor takes out columns and blocks only**, and a column that still holds blocks is emptied first. An item of
+  the bar, an entry of a dropdown and a link of a links block can be added and moved but not removed, and there is no
+  undo: every change is saved.
+- **Two editors on one draft cannot merge.** The second save is refused (409) and the second editor must read the
+  draft again, losing what it holds. The editor saves 1.2 seconds after the last change and does not save on leaving
+  the page, so a change made in that interval is lost.
+- **The preview shows the plainest visit**: no page facts, and the store view's default customer group. A part shown
+  only to another group is missing from it, and a rule about the page is passed over. Its address lives 43,200
+  seconds, and it frames only where the Admin and the storefront share an origin.
+- **There is no versions page and no placement screen.** Publishing and placing are console commands (*Reference → Console commands*), an import runs from the console or
+  the **Menus** page, and a campaign arrives by import; the engine then switches to it and back by
   the clock.
 - **The permission Publish and schedule guards nothing in 1.0.0** (*Reference → Permissions*), because publishing
   is a console command, which checks no permission, and no Admin screen publishes or schedules.
-- **There is no overview, no checks, no click totals and no suggestions.**
 - **A banner's picture travels by hand** between shops: an export file names it by its path in the media folder.
   Nothing removes files in `pub/media/mega_menu/cache/` made from a source since replaced, and a media folder that
   is not on the local disk has not been tried.
@@ -1502,7 +1883,7 @@ Composer repository.
 | 10 | The stylesheet link from `before.body.end` exists in Hyvä's page layout | `menu.css` is linked at the end of the body |
 | 11 | Under Varnish, the menu's fragment is rendered with the `hyva_` handle as well | The ESI include URL's handles, and the fragment's markup |
 
-Table: What the Hyvä bridge still waits for a Hyvä shop to confirm
+Table: What the Hyvä bridge waits for a Hyvä shop to confirm
 
 The steps on a Hyvä shop, on a development copy first: install and enable the bridge, run `setup:upgrade` and
 `setup:di:compile`, publish a menu, then open the home page of the Hyvä store view and check each fact in order,
@@ -1531,7 +1912,7 @@ root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi
 - What other modules may rely on is the `@api` contracts of *Published contracts*. The virtual types and view models
   named in this guide carry no such mark, and most pool classes do not either (*Extension points* says which seven
   do): read the package's `CHANGELOG.md` before an upgrade if you depend on them.
-- No deprecation period is published beyond semantic versioning, and no package has deprecated anything yet. Read
+- No deprecation period is published beyond semantic versioning, and 1.0.0 deprecates nothing. Read
   the changelog before a major upgrade.
 - The markup and the class names of *The markup contract* are a contract for a theme; the styles are not, and are
   restyled through the custom properties.
@@ -1542,5 +1923,6 @@ root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi
 | Version | Date | Changes |
 |--------|------------|----------------------------------------------------------|
 | 1.0 | 2026-12-05 | First version, for Mega Menu 1.0.0. |
+| 1.1 | 2026-12-08 | The editor: a kind describes itself (`describe()` on kinds of block, structural kinds, shapes of submenu and kinds of reference), the search over what a menu can link to, the draft's revision and `StaleDraftException`, the draft written in memory, the preview route with its signed address and message, the category group's view and conversion, and the editor's endpoints. |
 
 Table: Document history
