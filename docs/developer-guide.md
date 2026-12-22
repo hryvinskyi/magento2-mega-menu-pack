@@ -2734,9 +2734,7 @@ root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi
   the changelog before a major upgrade.
 - The markup and the class names of *The markup contract* are a contract for a theme; the styles are not, and are
   restyled through the custom properties.
-- This guide describes release 1.0.0 together with the changes each package's `CHANGELOG.md` lists under *Unreleased*.
-  Two of them change a published contract: `BottomBarLinkInterface` gained two methods, and the search counts of an
-  earlier build are not carried over.
+- This guide describes release 1.0.0 of each package.
 
 # Appendix A — Document history {.unnumbered}
 
@@ -2754,5 +2752,6 @@ root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi
 | 1.9 | 2026-12-22 | Campaign dates of an import, a failed request for submenus, what a placement by command changes, and two limits of the preview and of CMS blocks. |
 | 1.10 | 2026-12-22 | The writer of a submenu, what a theme family and a script adapter answer, the stored search words, the openings of submenus, the request to publish, and the tables, routes, settings, contracts and pools the reference lacked. |
 | 1.11 | 2026-12-22 | What the dictionaries of the 26 locales cover, the PHP range of the data layer integration, and the constraint of `ui-form-elements`. |
+| 1.12 | 2026-12-22 | The guide describes release 1.0.0 of each package. |
 
 Table: Document history
