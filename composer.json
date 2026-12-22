@@ -13,7 +13,10 @@
         "hryvinskyi/magento2-mega-menu-admin-ui": "1.0.*"
     },
     "suggest": {
-        "hryvinskyi/magento2-mega-menu-hyva": "For shops on a Hyvä theme: the Hyvä theme family, an Alpine.js adapter and the menu's place in the Hyvä header. It has not been run on a Hyvä storefront yet; its README lists what is unverified"
+        "hryvinskyi/magento2-mega-menu-hyva": "Places the menu in a Hyvä header and starts it through Alpine.js.",
+        "hryvinskyi/magento2-mega-menu-cookie-consent": "Uses the statistics choice in Cookie Consent for menu clicks.",
+        "hryvinskyi/magento2-mega-menu-data-layer": "Sends menu_click to an installed Data Layer.",
+        "hryvinskyi/magento2-mega-menu-llm": "Offers optional model suggestions for review in the Admin."
     },
     "authors": [
         {
