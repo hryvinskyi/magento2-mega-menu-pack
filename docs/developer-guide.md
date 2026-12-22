@@ -61,8 +61,8 @@ Table: Where to go
 | Cron | The platform's cron, running every minute |
 | `hryvinskyi/magento2-expression-tree` | `1.0.*`, installed by the metapackage |
 | `hryvinskyi/magento2-category-availability` | `1.0.*`, installed by the metapackage |
-| `hryvinskyi/magento2-admin-ui`, `hryvinskyi/magento2-icons` | `^1.6` and `^1.0` respectively. Both are required by the Admin package. |
-| `hryvinskyi/magento2-base`, `-head-tag-manager`, `-theme-assets`, `-admin-setup-wizard`, `-clock`, `-ui-form-elements` | Pulled in by Composer through the packages above |
+| `hryvinskyi/magento2-admin-ui`, `hryvinskyi/magento2-icons`, `hryvinskyi/magento2-ui-form-elements` | `^1.6`, `^1.0` and `^1.4` respectively. All three are required by the Admin package. |
+| `hryvinskyi/magento2-base`, `-head-tag-manager`, `-theme-assets`, `-admin-setup-wizard`, `-clock` | Pulled in by Composer through the packages above |
 | Platform modules | Backend, Catalog, Catalog Inventory, Catalog Search, Checkout, CMS, Config, Cookie, Cron, Customer, Deploy, Developer, Directory, EAV, Page Cache, Rule (`Magento_Rule`), Sales, Store, Swatches, Theme, UI (`Magento_Ui`), URL Rewrite, User, Widget |
 
 Table: Requirements
@@ -70,9 +70,9 @@ Table: Requirements
 ## Install with Composer
 
 The metapackage `hryvinskyi/magento2-mega-menu-pack` installs the four Mega Menu packages and the
-two shared modules they build on. The working versions of AdminUi and Icons are 1.6.0 and 1.0.0.
-Before a fresh installation, check that your Composer repository offers releases of both packages
-that satisfy the constraints above.
+two shared modules they build on. Before a fresh installation, check that your Composer repository
+offers releases of `hryvinskyi/magento2-admin-ui`, `hryvinskyi/magento2-icons` and
+`hryvinskyi/magento2-ui-form-elements` that satisfy the constraints above.
 
 ```bash
 composer require hryvinskyi/magento2-mega-menu-pack
@@ -110,7 +110,7 @@ uses them. Run the same upgrade, compilation and asset deployment steps after ad
 | Optional package under `hryvinskyi/` | Magento module | Purpose |
 |---|---|---|
 | `magento2-mega-menu-cookie-consent` | `Hryvinskyi_MegaMenuCookieConsent` | Reads the statistics choice from Cookie Consent for eligible clicks. |
-| `magento2-mega-menu-data-layer` | `Hryvinskyi_MegaMenuDataLayer` | Publishes `menu_click` with Data Layer when enabled. Requires PHP 8.3–8.5. |
+| `magento2-mega-menu-data-layer` | `Hryvinskyi_MegaMenuDataLayer` | Publishes `menu_click` with Data Layer when enabled. Requires PHP 8.3–8.4, the range of the Data Layer packages it needs. |
 | `magento2-mega-menu-llm` | `Hryvinskyi_MegaMenuLlm` | Registers `mega_menu_suggestions` with AI Models `^1.0.2`. Requires PHP 8.4.1 or later in the PHP 8 series. |
 
 Table: Optional integrations
@@ -2669,9 +2669,8 @@ Table: Troubleshooting
   store view whose base address is left at `{{base_url}}` takes the platform's answer.
 - **Theme checks.** Check reduced motion, delayed panels and manual placements with the theme and
   cache configuration used by the shop.
-- **Languages.** The package includes dictionaries for 26 locales. English, German and Ukrainian cover every phrase.
-  The other 23 hold a part of them, and a phrase they lack is shown in English.
-  Check the wording with a native speaker before launch. A theme or language pack can override it.
+- **Languages.** The packages include dictionaries for 26 locales, and each covers every phrase. Apart from English they
+  are machine-made. Have a native speaker check the wording before launch. A theme or language pack can override it.
 
 ## The Hyvä bridge
 
@@ -2754,5 +2753,6 @@ root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi
 | 1.8 | 2026-12-22 | The check `without_products`, `liveFrom` in the answer of `publish`, the sizes of the storefront files, and the index the colours of a product's card need. |
 | 1.9 | 2026-12-22 | Campaign dates of an import, a failed request for submenus, what a placement by command changes, and two limits of the preview and of CMS blocks. |
 | 1.10 | 2026-12-22 | The writer of a submenu, what a theme family and a script adapter answer, the stored search words, the openings of submenus, the request to publish, and the tables, routes, settings, contracts and pools the reference lacked. |
+| 1.11 | 2026-12-22 | What the dictionaries of the 26 locales cover, the PHP range of the data layer integration, and the constraint of `ui-form-elements`. |
 
 Table: Document history
