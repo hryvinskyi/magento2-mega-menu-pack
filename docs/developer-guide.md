@@ -2,11 +2,11 @@
 title: Mega Menu
 module: Hryvinskyi_MegaMenu
 doc-type: Developer Guide
-version: 1.0.0
+version: 1.1.0
 lede: Install, configure, run and extend the mega menu that takes the place of a Magento theme's top menu, and the editor that changes it.
 magento: 2.4.6 - 2.4.9
 php: 8.1 - 8.5
-published: 2026-12-22
+published: 2026-12-27
 publisher: Hryvinskyi
 docs-url: github.com/hryvinskyi/magento2-mega-menu
 edition: Magento Open Source and Adobe Commerce
@@ -59,7 +59,7 @@ Table: Where to go
 | PHP | 8.1 – 8.5, with the `intl` and `mbstring` extensions |
 | Theme | Built on the platform's own front-end library (the admin labels such themes **Luma-based**). Another theme needs a module of its own that registers a theme family and a script adapter (*Add a theme family*). |
 | Cron | The platform's cron, running every minute |
-| `hryvinskyi/magento2-expression-tree` | `1.0.*`, installed by the metapackage |
+| `hryvinskyi/magento2-expression-tree` | `1.1.*`, installed by the metapackage |
 | `hryvinskyi/magento2-category-availability` | `1.0.*`, installed by the metapackage |
 | `hryvinskyi/magento2-admin-ui`, `hryvinskyi/magento2-icons`, `hryvinskyi/magento2-ui-form-elements` | `^1.6`, `^1.0` and `^1.4` respectively. All three are required by the Admin package. |
 | `hryvinskyi/magento2-base`, `-head-tag-manager`, `-theme-assets`, `-admin-setup-wizard`, `-clock` | Pulled in by Composer through the packages above |
@@ -86,7 +86,7 @@ On a store that has disabled modules by hand, enable the family's modules togeth
 order. Magento refuses to enable a module while one it requires is disabled, and names the module it stopped at.
 
 ```bash
-bin/magento module:enable Hryvinskyi_Base Hryvinskyi_HeadTagManager Hryvinskyi_ThemeAssets Hryvinskyi_Icons Hryvinskyi_AdminUi Hryvinskyi_UiFormElements Hryvinskyi_AdminSetupWizard Hryvinskyi_Clock Hryvinskyi_ExpressionTree Hryvinskyi_CategoryAvailability Hryvinskyi_MegaMenuApi Hryvinskyi_MegaMenu Hryvinskyi_MegaMenuFrontend Hryvinskyi_MegaMenuAdminUi
+bin/magento module:enable Hryvinskyi_Base Hryvinskyi_HeadTagManager Hryvinskyi_ThemeAssets Hryvinskyi_Icons Hryvinskyi_AdminUi Hryvinskyi_UiFormElements Hryvinskyi_AdminSetupWizard Hryvinskyi_Clock Hryvinskyi_ExpressionTree Hryvinskyi_CategoryAvailability Hryvinskyi_StorefrontPreview Hryvinskyi_StorefrontPreviewAdminUi Hryvinskyi_MegaMenuApi Hryvinskyi_MegaMenu Hryvinskyi_MegaMenuFrontend Hryvinskyi_MegaMenuAdminUi
 ```
 
 The six packages the metapackage requires are the modules a store must have enabled: `Hryvinskyi_ExpressionTree`,
@@ -2298,9 +2298,9 @@ and campaign changes continue to refer to it.
 
 ### From an edit to a frame
 
-With **Change menus**, the editor posts to `editor/previewDraft` after a 300 ms pause. The save reader
-parses the tree and Design. `Preview\KeptDraftsInterface::keep()` caches JSON under `MEGA_MENU_PREVIEW`
-for 900 seconds and returns a random token of 64 lowercase hex characters.
+With **Change menus**, the editor posts an edit to `editor/previewDraft` at once, or as soon as the drawing
+in progress ends. The save reader parses the tree and Design. `Preview\KeptDraftsInterface::keep()` caches
+JSON under `STOREFRONT_PREVIEW` for 900 seconds and returns a random token of 64 lowercase hex characters.
 
 Pass the old token as `replacing`. `keep()` saves the new copy first and removes the old one only
 for a valid token from the same menu. If removal returns false, `keep()` checks again. If the copy
@@ -2401,8 +2401,8 @@ Table: Preview controls
 
 Table: Preview reports
 
-As soon as an edit supersedes a render, send `cancel()` to every affected frame before the 300 ms wait
-or the next request to retain content. Ignore late reports from the superseded render.
+As soon as an edit supersedes a render, send `cancel()` to every affected frame before the next
+request to retain content. Ignore late reports from the superseded render.
 
 In **Edit**, a click selects the nearest marked part. Clicking **Add a block** requests a block instead.
 A category tab changes the active category without selecting a part. On a phone, reveal the chosen part
@@ -2725,7 +2725,7 @@ registers a family with its widths and generates a stylesheet for them with the 
 
 Every package of the family follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a patch release
 fixes, a minor release adds, a major release may break. Each package's `CHANGELOG.md` lists its releases. The
-metapackage pins the four family packages and the two shared blocks at `1.0.*` each. Each `CHANGELOG.md` sits at the
+metapackage pins the engine, storefront, Admin editor and Expression Tree at `1.1.*`. Mega Menu API and Category Availability stay at `1.0.*`. Each `CHANGELOG.md` sits at the
 root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi/<package>/`.
 
 - What other modules may rely on is the `@api` contracts of *Published contracts*. The virtual types and view models
@@ -2734,7 +2734,7 @@ root of its package, under `app/code/Hryvinskyi/<Module>/` or `vendor/hryvinskyi
   the changelog before a major upgrade.
 - The markup and the class names of *The markup contract* are a contract for a theme; the styles are not, and are
   restyled through the custom properties.
-- This guide describes release 1.0.0 of each package.
+- This guide describes Mega Menu pack 1.1.0.
 
 # Appendix A — Document history {.unnumbered}
 

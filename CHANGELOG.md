@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-27
+
+### Changed
+- Install the menu engine, storefront, Admin editor and Expression Tree at 1.1.*. The menu API and Category Availability remain at 1.0.*.
+- The editor and storefront now share preview services with Content Slider. Enable Hryvinskyi_StorefrontPreview and Hryvinskyi_StorefrontPreviewAdminUi on upgrade and rebuild compiled dependency injection.
+- Install magento2-mega-menu-media-manager to see which menus use a picture before moving or renaming it.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added
